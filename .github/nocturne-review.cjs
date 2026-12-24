@@ -97,6 +97,7 @@ async function browser() {
   try {
     await view(1440, 900);
     await nav();
+    assert.equal(await query('#style', 'el.value'), '1');
     assert.equal(await e('document.title'), 'Winter Nocturne');
     assert.equal(await attr('advent-badge','day'), '24');
     assert.equal(await attr('advent-badge','name'), 'Dancing Lights');
@@ -109,7 +110,7 @@ async function browser() {
       return ready;
     })()`));
     const start = await stage();
-    if (snapshots) await shot('screenshots/opening.jpg');
+    await shot('screenshots/opening.jpg');
     for (const [width,height] of [[1440,900],[1280,800],[768,1024],[390,844],[375,667],[844,390]]) {
       await view(width,height,width < 430 || width === 844);
       await wait(210);
@@ -117,7 +118,7 @@ async function browser() {
       for (const id of ['#open-demo','#open-file','#open-mic']) {
         assert(await query(id, '(() => {const r=el.getBoundingClientRect();return r.left >= 0 && r.right <= innerWidth && r.top >= 24 && r.bottom <= innerHeight})()'));
       }
-      if (width === 390 && snapshots) await shot('screenshots/mobile.jpg');
+      if (width === 390) await shot('screenshots/mobile.jpg');
     }
     await view(1440,900);
     await wait(240);

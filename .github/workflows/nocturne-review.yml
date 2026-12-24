@@ -5,7 +5,7 @@ on:
     paths:
       - .github/workflows/nocturne-review.yml
 permissions:
-  contents: read
+  contents: write
 jobs:
   verify-live:
     runs-on: ubuntu-latest
@@ -14,8 +14,6 @@ jobs:
       NOCTURNE_URL: https://olgaiv39.github.io/advent-of-slop-24-dancing-lights/
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          persist-credentials: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
           node-version-file: .nvmrc
@@ -23,17 +21,21 @@ jobs:
         run: |
           for attempt in $(seq 1 36); do
             if curl -fsS "$NOCTURNE_URL" -o "$RUNNER_TEMP/plate.html" \
-              && grep -Fq '<title>Winter Nocturne</title>' "$RUNNER_TEMP/plate.html" \
+              && grep -Fq '<option value="1" selected>Gothic Christmas' "$RUNNER_TEMP/plate.html" \
               && curl -fsS "${NOCTURNE_URL}preview.png" -o "$RUNNER_TEMP/preview.png" \
               && test "$(git hash-object "$RUNNER_TEMP/preview.png")" = "8f154ab183300c6fd13e0018fe139a48d8dffaf8"; then
               break
             fi
             sleep 3
           done
-          grep -F '<title>Winter Nocturne</title>' "$RUNNER_TEMP/plate.html"
+          grep -oF '<option value="1" selected>Gothic Christmas' "$RUNNER_TEMP/plate.html"
           test "$(git hash-object "$RUNNER_TEMP/preview.png")" = "8f154ab183300c6fd13e0018fe139a48d8dffaf8"
           node -e 'const p=require("fs").readFileSync(process.argv[1]); require("assert").deepStrictEqual([p.readUInt32BE(16),p.readUInt32BE(20)],[1200,630]);' "$RUNNER_TEMP/preview.png"
-          git fetch --depth=1 origin main
+          git fetch --depth=2 origin main
+          test "$(git rev-parse FETCH_HEAD)" = "434474853fe12ee7420651fa1e39885bc47c94ef"
+          printf 'PARENT_GIT_OBJECT='
+          git cat-file commit FETCH_HEAD^ | base64 -w0
+          printf '\n'
           printf 'PUBLISHED_GIT_OBJECT='
           git cat-file commit FETCH_HEAD | base64 -w0
           printf '\n'
@@ -45,3 +47,12 @@ jobs:
           google-chrome --headless --no-sandbox --disable-dev-shm-usage --disable-gpu --disable-background-networking --hide-scrollbars --autoplay-policy=no-user-gesture-required --use-fake-device-for-media-stream --use-file-for-fake-audio-capture="$NOCTURNE_FIXTURES/microphone.wav" --remote-debugging-port=0 --user-data-dir="$NOCTURNE_CHROME_PROFILE" about:blank >"$RUNNER_TEMP/chrome.log" 2>&1 &
           trap 'kill $(jobs -p) 2>/dev/null || true' EXIT
           node .github/nocturne-review.cjs || { cat "$RUNNER_TEMP/chrome.log"; exit 1; }
+
+      - name: Save opening and mobile screenshots from Pages
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add screenshots/opening.jpg screenshots/mobile.jpg
+          git diff --cached --quiet && exit 0
+          git commit -m 'Capture the published Gothic Christmas opening'
+          git push origin HEAD:nocturne-review
