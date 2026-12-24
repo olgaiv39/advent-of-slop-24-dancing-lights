@@ -16,9 +16,9 @@ export class Meter {
   private waveform: Float32Array<ArrayBuffer>;
   private previous: Float32Array;
   private baseline = 0;
-  private peak = .035;
+  private peak = .009;
   private fluxFloor = .005;
-  private normal = new Float32Array(6).fill(.04);
+  private normal = new Float32Array(6).fill(.004);
   private state = { ...silent };
   private noise = .002;
   private trough = 0;
