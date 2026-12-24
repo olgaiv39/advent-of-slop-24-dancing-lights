@@ -1,0 +1,38 @@
+name: Check Winter Nocturne release copy
+on:
+  push:
+    branches: [nocturne-release-check]
+    paths: [.github/workflows/nocturne-release-check.yml]
+permissions:
+  contents: write
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - name: Check release copy in Chromium
+        run: |
+          webroot="$RUNNER_TEMP/web"
+          mkdir -p "$webroot/advent-of-slop-24-dancing-lights"
+          cp -a dist/. "$webroot/advent-of-slop-24-dancing-lights/"
+          python3 -m http.server 4173 --bind 127.0.0.1 --directory "$webroot" &
+          export NOCTURNE_CHROME_PROFILE="$RUNNER_TEMP/chrome"
+          google-chrome --headless --no-sandbox --disable-dev-shm-usage --disable-gpu --hide-scrollbars --remote-debugging-port=0 --user-data-dir="$NOCTURNE_CHROME_PROFILE" about:blank >"$RUNNER_TEMP/chrome.log" 2>&1 &
+          trap 'kill $(jobs -p) 2>/dev/null || true' EXIT
+          node .github/nocturne-release-check.cjs || { cat "$RUNNER_TEMP/chrome.log"; exit 1; }
+      - name: Save updated screenshots for the README
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          mkdir -p docs/screenshots
+          cp release-captures/*.jpg docs/screenshots/
+          git add docs/screenshots
+          git commit -m 'Capture the updated silent demo label'
+          git push origin HEAD:nocturne-release-check
