@@ -26,7 +26,14 @@ export class Meter {
   private lastBeat = -2;
   private interval = 0;
 
-  constructor(private analyser: AnalyserNode, private rate: number, private microphone: boolean) {
+  private analyser: AnalyserNode;
+  private rate: number;
+  private microphone: boolean;
+
+  constructor(analyser: AnalyserNode, rate: number, microphone: boolean) {
+    this.analyser = analyser;
+    this.rate = rate;
+    this.microphone = microphone;
     this.spectrum = new Float32Array(analyser.frequencyBinCount);
     this.previous = new Float32Array(analyser.frequencyBinCount);
     this.waveform = new Float32Array(analyser.fftSize);

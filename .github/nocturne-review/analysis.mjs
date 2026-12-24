@@ -13,7 +13,7 @@ function signal(bin, amp, mic = false) {
   for (let i=0;i<40;i++) frame=meter.sample(.035);
   return frame;
 }
-const low = signal(8,.32), high = signal(600,.32), quiet = signal(31,.014), loud = signal(31,.92);
+const low = signal(8,.32), high = signal(600,.32), quiet = signal(90,.014), loud = signal(90,.92);
 assert(low.bass > .5 && low.high < .05);
 assert(high.high > .5 && high.bass < .05);
 assert(quiet.mid > .35 && loud.mid > .45);

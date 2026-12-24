@@ -84,6 +84,8 @@ export class Scene {
   private layout = 0;
   private dpr = 1;
   private steady = 0;
+  private backing = document.createElement('canvas');
+  private backingLayout = -1;
   ready = false;
   reduce = false;
   intensity = .75;
@@ -146,9 +148,17 @@ export class Scene {
     const iw = img.naturalWidth * viewScale, ih = img.naturalHeight * viewScale;
     const x = (w - iw) / 2, y = (h - ih) * (layout ? .44 : .15);
     c.setTransform(1, 0, 0, 1, 0, 0);
-    c.fillStyle = '#090c18';
-    c.fillRect(0, 0, w, h);
-    c.drawImage(img, x, y, iw, ih);
+    if (canvas === this.canvas) {
+      if (this.backing.width !== w || this.backing.height !== h || this.backingLayout !== layout) {
+        this.backing.width = w;
+        this.backing.height = h;
+        this.backingLayout = layout;
+        this.backing.getContext('2d', { alpha: false })!.drawImage(img, x, y, iw, ih);
+      }
+      c.drawImage(this.backing, 0, 0);
+    } else {
+      c.drawImage(img, x, y, iw, ih);
+    }
     c.setTransform(iw / 1000, 0, 0, ih / 1000, x, y);
     const pos = locations[layout]!, preset = schemes[this.style]!;
     const [low, mid, crystal, vault] = preset.colors;
