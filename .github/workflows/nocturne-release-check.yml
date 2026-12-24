@@ -1,38 +1,46 @@
-name: Check Winter Nocturne release copy
+name: Verify the published silent demo release
 on:
   push:
     branches: [nocturne-release-check]
     paths: [.github/workflows/nocturne-release-check.yml]
 permissions:
-  contents: write
+  contents: read
 jobs:
-  verify:
+  verify-live:
     runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      NOCTURNE_URL: https://olgaiv39.github.io/advent-of-slop-24-dancing-lights/
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
           node-version-file: .nvmrc
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm build
-      - name: Check release copy in Chromium
+      - name: Confirm the release is available
         run: |
-          webroot="$RUNNER_TEMP/web"
-          mkdir -p "$webroot/advent-of-slop-24-dancing-lights"
-          cp -a dist/. "$webroot/advent-of-slop-24-dancing-lights/"
-          python3 -m http.server 4173 --bind 127.0.0.1 --directory "$webroot" &
+          for attempt in $(seq 1 36); do
+            if curl -fsS "$NOCTURNE_URL" -o "$RUNNER_TEMP/release.html" && grep -Fq 'Watch silent demo' "$RUNNER_TEMP/release.html"; then
+              break
+            fi
+            sleep 3
+          done
+          grep -oF 'Watch silent demo' "$RUNNER_TEMP/release.html"
+          git fetch --depth=1 origin main
+          test "$(git rev-parse FETCH_HEAD)" = 5392c2bb46eea46aead79624a799a814c2e2c834
+          printf 'RELEASE_GIT_OBJECT='
+          git cat-file commit FETCH_HEAD | base64 -w0
+          printf '\n'
+          git show FETCH_HEAD:README.md > "$RUNNER_TEMP/release-readme.md"
+          for image in $(grep -oE 'docs/screenshots/[a-z]+\.jpg' "$RUNNER_TEMP/release-readme.md"); do
+            git cat-file -e "FETCH_HEAD:$image"
+            curl -fsS "https://raw.githubusercontent.com/olgaiv39/advent-of-slop-24-dancing-lights/5392c2bb46eea46aead79624a799a814c2e2c834/$image" -o /dev/null
+            printf '%s\n' "$image"
+          done
+      - name: Open and verify the production site in Chromium
+        run: |
           export NOCTURNE_CHROME_PROFILE="$RUNNER_TEMP/chrome"
           google-chrome --headless --no-sandbox --disable-dev-shm-usage --disable-gpu --hide-scrollbars --remote-debugging-port=0 --user-data-dir="$NOCTURNE_CHROME_PROFILE" about:blank >"$RUNNER_TEMP/chrome.log" 2>&1 &
           trap 'kill $(jobs -p) 2>/dev/null || true' EXIT
           node .github/nocturne-release-check.cjs || { cat "$RUNNER_TEMP/chrome.log"; exit 1; }
-      - name: Save updated screenshots for the README
-        run: |
-          git config user.name 'github-actions[bot]'
-          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          mkdir -p docs/screenshots
-          cp release-captures/*.jpg docs/screenshots/
-          git add docs/screenshots
-          git commit -m 'Capture the updated silent demo label'
-          git push origin HEAD:nocturne-release-check
