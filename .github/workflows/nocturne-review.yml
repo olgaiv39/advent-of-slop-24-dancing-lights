@@ -1,51 +1,47 @@
-name: Review Winter Nocturne
+name: Verify the published Winter Nocturne
 on:
   push:
     branches: [nocturne-review]
     paths:
-      - src/**
-      - index.html
-      - .github/nocturne-review.cjs
-      - .github/nocturne-review/analysis.mjs
       - .github/workflows/nocturne-review.yml
+permissions:
+  contents: read
 jobs:
-  verify:
+  verify-live:
     runs-on: ubuntu-latest
-    timeout-minutes: 8
-    permissions:
-      contents: write
+    timeout-minutes: 5
+    env:
+      NOCTURNE_URL: https://olgaiv39.github.io/advent-of-slop-24-dancing-lights/
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
           node-version-file: .nvmrc
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm build
-      - run: node .github/nocturne-review/analysis.mjs
-      - name: Test the production build in Chrome
+      - name: Verify the published page, metadata and social image
         run: |
-          mkdir -p "$RUNNER_TEMP/plate/advent-of-slop-24-dancing-lights"
-          cp -a dist/. "$RUNNER_TEMP/plate/advent-of-slop-24-dancing-lights/"
-          python3 -m http.server 4173 --bind 127.0.0.1 --directory "$RUNNER_TEMP/plate" &
+          for attempt in $(seq 1 36); do
+            if curl -fsS "$NOCTURNE_URL" -o "$RUNNER_TEMP/plate.html" \
+              && grep -Fq '<title>Winter Nocturne</title>' "$RUNNER_TEMP/plate.html" \
+              && curl -fsS "${NOCTURNE_URL}preview.png" -o "$RUNNER_TEMP/preview.png" \
+              && test "$(git hash-object "$RUNNER_TEMP/preview.png")" = "8f154ab183300c6fd13e0018fe139a48d8dffaf8"; then
+              break
+            fi
+            sleep 3
+          done
+          grep -F '<title>Winter Nocturne</title>' "$RUNNER_TEMP/plate.html"
+          test "$(git hash-object "$RUNNER_TEMP/preview.png")" = "8f154ab183300c6fd13e0018fe139a48d8dffaf8"
+          node -e 'const p=require("fs").readFileSync(process.argv[1]); require("assert").deepStrictEqual([p.readUInt32BE(16),p.readUInt32BE(20)],[1200,630]);' "$RUNNER_TEMP/preview.png"
+          git fetch --depth=1 origin main
+          printf 'PUBLISHED_GIT_OBJECT='
+          git cat-file commit FETCH_HEAD | base64 -w0
+          printf '\n'
+      - name: Open and exercise the published page in Chrome
+        run: |
           export NOCTURNE_CHROME_PROFILE="$RUNNER_TEMP/chrome"
           export NOCTURNE_FIXTURES="$RUNNER_TEMP/fixture"
           python3 .github/nocturne-review/fixtures.py "$NOCTURNE_FIXTURES"
           google-chrome --headless --no-sandbox --disable-dev-shm-usage --disable-gpu --disable-background-networking --hide-scrollbars --autoplay-policy=no-user-gesture-required --use-fake-device-for-media-stream --use-file-for-fake-audio-capture="$NOCTURNE_FIXTURES/microphone.wav" --remote-debugging-port=0 --user-data-dir="$NOCTURNE_CHROME_PROFILE" about:blank >"$RUNNER_TEMP/chrome.log" 2>&1 &
           trap 'kill $(jobs -p) 2>/dev/null || true' EXIT
           node .github/nocturne-review.cjs || { cat "$RUNNER_TEMP/chrome.log"; exit 1; }
-      - name: Publish screenshots to the review branch
-        if: always()
-        run: |
-          git config user.name 'github-actions[bot]'
-          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          test -d screenshots || exit 0
-          if test -f motion/frame-14.jpg; then
-            mkdir -p screenshots/motion
-            cp motion/frame-{00,02,04,06,08,10,12,14}.jpg screenshots/motion/
-          fi
-          git add screenshots public/preview.png
-          git diff --cached --quiet && exit 0
-          git commit -m 'Capture Winter Nocturne and its lighting scenes'
-          git push origin HEAD:nocturne-review
