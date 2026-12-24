@@ -1,32 +1,34 @@
-# My Advent of AI Slop entry
+# Winter Nocturne
 
-A template for [Advent of AI Slop](https://advent-of-slop.quesma.com): one small web page a day, 1 to 24 December
-2026, built with any AI tool and published on your own GitHub Pages. One copy of this template per day.
+*Let the darkness dance.*
 
-1. **Use this template** (the green button above) to make your own copy. Owner: you. Visibility: public. Name: the
-   one shown behind the day's door, such as `advent-of-slop-01-living-fishtank`.
-2. Switch on publishing, as below.
-3. Tell your coding agent what you want to build, and give it the instructions shown next to the day's idea.
+An empty winter concert hall with 24 individually animated Advent candles. Bring a file, use a microphone or watch a 36-second silent lighting score.
 
-## Publishing
+[Open the live concert hall](https://olgaiv39.github.io/advent-of-slop-24-dancing-lights/)
 
-Every push to `main` publishes the page at `https://<you>.github.io/<repository>/`. GitHub needs it switched on
-once per repository:
+![Gothic Christmas concert hall](public/preview.png)
 
-- **Settings > Pages > Source: GitHub Actions**
-- or, with the GitHub CLI: `gh api -X POST "repos/{owner}/{repo}/pages" -f build_type=workflow`
+## Controls
 
-If a "Publish" run failed before that, open it in the **Actions** tab and press **Re-run all jobs**.
+- **Play your music** or drop a local track. The player supports seeking, restart, pause, volume and mute. Available audio formats depend on the browser.
+- **Use microphone** requests permission on click. Stop the microphone or return to Sources to release it.
+- **Experience demo** plays a silent, 36-second lighting sequence. It works without a media device.
+- Switch between **Midwinter**, **Gothic Christmas** and **Symphonic Metal** mid-performance. Preferences include lighting intensity, low intensity and reduced motion.
+- Move the pointer or tap the hall to restore the controls. Space toggles playback when the hall has focus.
+- **Save this moment** downloads the rendered hall as a PNG. Choose postcard to add a greeting. Landscape exports are 2400 × 1350 pixels and portrait exports are 1600 × 2400.
 
-## More
+## Audio and privacy
 
-Step by step, from no GitHub account at all: [how to start](https://advent-of-slop.quesma.com/start/).
+Web Audio calculates RMS, FFT bands, positive spectral flux and a rough rhythmic pulse. Rolling peaks and a microphone noise floor adapt to input levels. Separate attack and release times map these measurements to the stage, windows, vault, chandelier and transient accents. Each personality has its own beam motion and response. FFT features describe frequency ranges and energy. They cannot identify individual instruments.
 
-It is Vite and TypeScript with pnpm, and a workflow that publishes every push to `main`. What you build is yours
-to choose. Details for you and your agent: [AGENTS.md](AGENTS.md).
+Files use temporary object URLs and play through a local audio graph. Microphone samples go to an analyser with no speaker connection. The app does not record or upload either source. Local storage contains only interface preferences.
 
-```sh
-pnpm install
-pnpm dev      # http://localhost:5173/
-pnpm build
-```
+## Rendering and artwork
+
+The Canvas renderer composites original landscape and portrait ImageGen backplates with coordinate-aligned illumination, window-clipped snow, practical fixture beams and independent candle flames and reflections. A rendering budget limits resolution on slower devices, and drawing pauses when the tab is hidden. The exported PNG uses the same scene compositor.
+
+The two fictional hall backplates were generated with the built-in OpenAI ImageGen tool and encoded as WebP. The [Advent of AI Slop template](https://github.com/QuesmaOrg/advent-of-slop-template) supplies the badge and publishing workflow. No soundtrack is included.
+
+Made with GPT-6 in Codex. Token usage was unavailable in the session.
+
+Run `pnpm install --frozen-lockfile`, then `pnpm dev` or `pnpm build`.
