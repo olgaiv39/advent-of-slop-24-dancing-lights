@@ -41,15 +41,9 @@ jobs:
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           test -d screenshots || exit 0
-          if test -f motion/frame-14.jpg && command -v ffmpeg >/dev/null; then
-            ffmpeg -loglevel error -framerate 6 -i motion/frame-%02d.jpg -vf scale=960:-2 -c:v libx264 -pix_fmt yuv420p -crf 26 screenshots/lighting-motion.mp4
-          fi
-          mkdir -p screenshots/transfers
-          if test -f screenshots/postcard.png; then
-            split -b 400000 screenshots/postcard.png screenshots/transfers/postcard-
-          fi
-          if test "$(stat -c '%s' public/preview.png)" -gt 1000000; then
-            split -b 400000 public/preview.png screenshots/transfers/preview-
+          if test -f motion/frame-14.jpg; then
+            mkdir -p screenshots/motion
+            cp motion/frame-{00,02,04,06,08,10,12,14}.jpg screenshots/motion/
           fi
           git add screenshots public/preview.png
           git diff --cached --quiet && exit 0

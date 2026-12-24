@@ -13,7 +13,10 @@ button, select { cursor: pointer; }
 button:disabled, input:disabled { opacity: .46; cursor: default; }
 button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px solid #f5d69c; outline-offset: 3px; }
 .venue, .vignette, #hall { position: absolute; inset: 0; width: 100%; height: 100%; }
-.venue { background: #090b15 var(--hall-image) center 15% / cover no-repeat; }
+.venue { background: #090b15; }
+.venue picture, .venue img { display: block; width: 100%; height: 100%; }
+.venue img { object-fit: cover; object-position: center 15%; }
+.venue.ready picture { visibility: hidden; }
 #hall { opacity: 0; }
 .venue.ready #hall { opacity: 1; }
 .vignette { pointer-events: none; background: linear-gradient(0deg,#070911ec 0%,#090a1384 17%,#0a0c170a 37%,transparent 54%); }
@@ -63,7 +66,7 @@ body:not(.performing) .message { bottom: 10px; }
 #save-status { margin: 0; }
 #save-status:empty { display: none; }
 @media (max-aspect-ratio: 83/100) {
-  .venue { background: #090b15 var(--portrait-image) center 44% / cover no-repeat; }
+  .venue img { object-position: center 44%; }
   .opening { bottom: max(25px, 4.1vh); left: 16px; right: 16px; text-align: center; }
   h1 { font-size: clamp(43px, 11vw, 76px); }
   .opening p { margin: 7px 0 13px; }
