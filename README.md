@@ -8,13 +8,13 @@ An empty winter concert hall with 24 individually animated Advent candles. Bring
 
 ![Gothic Christmas concert hall](public/preview.png)
 
-[Opening scene](https://github.com/olgaiv39/advent-of-slop-24-dancing-lights/blob/nocturne-review/screenshots/opening.jpg) · [Midwinter](https://github.com/olgaiv39/advent-of-slop-24-dancing-lights/blob/nocturne-review/screenshots/midwinter.jpg) · [Symphonic Metal](https://github.com/olgaiv39/advent-of-slop-24-dancing-lights/blob/nocturne-review/screenshots/metal.jpg) · [Mobile](https://github.com/olgaiv39/advent-of-slop-24-dancing-lights/blob/nocturne-review/screenshots/mobile.jpg)
+[Opening scene](docs/screenshots/opening.jpg) · [Midwinter](docs/screenshots/midwinter.jpg) · [Symphonic Metal](docs/screenshots/metal.jpg) · [Mobile](docs/screenshots/mobile.jpg)
 
 ## Controls
 
 - **Play your music** or drop a local track. The player supports seeking, restart, pause, volume and mute. Available audio formats depend on the browser.
 - **Use microphone** requests permission on click. Stop the microphone or return to Sources to release it.
-- **Experience demo** plays a silent, 36-second lighting sequence. It works without a media device.
+- **Watch silent demo** plays a silent, 36-second lighting sequence. It works without a media device.
 - Switch between **Midwinter**, **Gothic Christmas** and **Symphonic Metal** mid-performance. Preferences include lighting intensity, low intensity and reduced motion.
 - Move the pointer or tap the hall to restore the controls. Space toggles playback when the hall has focus.
 - **Save this moment** downloads the rendered hall as a PNG. Choose postcard to add a greeting. Landscape exports are 2400 × 1350 pixels and portrait exports are 1600 × 2400.
@@ -29,7 +29,7 @@ Files use temporary object URLs and play through a local audio graph. Microphone
 
 The Canvas renderer composites original landscape and portrait ImageGen backplates with coordinate-aligned illumination, window-clipped snow, practical fixture beams and independent candle flames and reflections. A rendering budget limits resolution on slower devices, and drawing pauses when the tab is hidden. The exported PNG uses the same scene compositor.
 
-The two fictional hall backplates were generated with the built-in OpenAI ImageGen tool and encoded as WebP. The [Advent of AI Slop template](https://github.com/QuesmaOrg/advent-of-slop-template) supplies the badge and publishing workflow. No soundtrack is included.
+The two fictional hall backplates were generated with the built-in OpenAI ImageGen tool and encoded as WebP. Winter Nocturne was made for [Advent of AI Slop, Day 24](https://advent-of-slop.quesma.com/day/24/). The in-page Advent badge links to the event and provides sharing controls.
 
 Made with GPT-6 in Codex. Token usage was unavailable in the session.
 
