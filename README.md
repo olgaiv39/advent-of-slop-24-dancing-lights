@@ -34,3 +34,7 @@ The two fictional hall backplates were generated with the built-in OpenAI ImageG
 Made with GPT-6 in Codex. Token usage was unavailable in the session.
 
 Run `pnpm install --frozen-lockfile`, then `pnpm dev` or `pnpm build`.
+
+## Docker
+
+Run `docker compose up --build` to serve the production build locally. See the [Docker guide](docs/docker.md) for the port, development and validation commands.
