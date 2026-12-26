@@ -32,6 +32,23 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          # A pull request's merge commit and its base parent are sufficient.
+          fetch-depth: ${{ github.event_name == 'pull_request' && 2 || 1 }}
+      - name: Detect browser harness-only changes
+        id: browser_changes
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          test "$(git rev-parse HEAD^1)" = "$BASE_SHA"
+          changed=$(git diff --name-only "$BASE_SHA" HEAD -- scripts/ci-browser.cjs scripts/ci-journey.cjs .github/ci.json)
+          other=$(git diff --name-only "$BASE_SHA" HEAD -- . \
+            ':(exclude)scripts/ci-browser.cjs' ':(exclude)scripts/ci-journey.cjs' \
+            ':(exclude).github/ci.json' ':(exclude).github/workflows/ci.yml')
+          if [ -n "$changed" ] && [ -z "$other" ]; then
+            printf 'Browser harness changed:\n%s\n' "$changed"
+            echo 'changed=true' >> "$GITHUB_OUTPUT"
+          fi
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
@@ -44,17 +61,49 @@ jobs:
       - name: Run existing tests and reproducibility checks
         run: |
           node --test tests/audio-analysis.test.mjs
+      - name: Compare with the PR base build and run its audio tests
+        if: steps.browser_changes.outputs.changed == 'true'
+        shell: bash
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          VITE_SITE_URL: https://olgaiv39.github.io/advent-of-slop-24-dancing-lights
+        run: |
+          node --version
+          pnpm --version
+          test "$(node --version)" = "v$(cat .nvmrc)"
+          test "pnpm@$(pnpm --version)" = "$(node -p "require('./package.json').packageManager")"
+          mkdir -p qa-output
+          baseline="$RUNNER_TEMP/day24-baseline"
+          printf 'Building baseline %s and comparing with candidate %s\n' "$BASE_SHA" "$GITHUB_SHA"
+          git worktree add --detach "$baseline" "$BASE_SHA"
+          trap 'git worktree remove --force "$baseline"' EXIT
+          (
+            cd "$baseline"
+            pnpm install --frozen-lockfile
+            pnpm build
+          ) 2>&1 | tee qa-output/baseline-build.log
+          (cd "$baseline" && node --test tests/audio-analysis.test.mjs) 2>&1 | tee qa-output/baseline-audio.log
+          # The site verification step adds a commit-specific release marker.
+          diff -qr "$baseline/dist" dist | tee qa-output/dist-diff.log
+          echo 'Baseline and candidate production output match byte for byte.'
       - name: Verify the production build
         run: node scripts/verify-site.mjs build 'https://olgaiv39.github.io/advent-of-slop-24-dancing-lights' "$GITHUB_SHA"
       - name: Test the Pages-compatible production build
         if: github.event_name != 'push' || inputs.publish || github.run_attempt > 1
+        shell: bash
         env:
           PLAYWRIGHT_VERSION: '1.58.2'
+          HARNESS_CHANGED: ${{ steps.browser_changes.outputs.changed }}
         run: |
           npm install --prefix "$RUNNER_TEMP/ci-playwright" --no-save --ignore-scripts "playwright@$PLAYWRIGHT_VERSION"
           export NODE_PATH="$RUNNER_TEMP/ci-playwright/node_modules"
           CHROME_BIN="$(command -v google-chrome || true)"
-          if [ -z "$CHROME_BIN" ]; then
+          if [ "$HARNESS_CHANGED" = true ]; then
+            mkdir -p qa-output
+            "$RUNNER_TEMP/ci-playwright/node_modules/.bin/playwright" --version
+            "$RUNNER_TEMP/ci-playwright/node_modules/.bin/playwright" install --with-deps chromium 2>&1 | tee qa-output/chromium-install.log
+            CHROME_BIN="$(node -p "require('playwright').chromium.executablePath()")"
+          elif [ -z "$CHROME_BIN" ]; then
             "$RUNNER_TEMP/ci-playwright/node_modules/.bin/playwright" install chromium
             CHROME_BIN="$(node -p "require('playwright').chromium.executablePath()")"
           fi
@@ -69,7 +118,24 @@ jobs:
           url="http://127.0.0.1:4173/$name/"
           curl --retry 5 --retry-connrefused --retry-delay 1 -fsS "$url" -o /dev/null
           node scripts/verify-site.mjs served "$url" "$GITHUB_SHA"
-          node scripts/ci-browser.cjs "$url"
+          if [ "$HARNESS_CHANGED" != true ]; then
+            node scripts/ci-browser.cjs "$url"
+            exit
+          fi
+          failed=0
+          for attempt in 1 2 3; do
+            evidence="qa-output/run-$attempt"
+            mkdir -p "$evidence"
+            printf 'Chromium run %s/3 (1440×900 desktop, 390×844 mobile)\n' "$attempt"
+            if timeout --kill-after=5s 120s node scripts/ci-browser.cjs "$url" 2>&1 | tee "$evidence/browser.log"; then
+              printf 'Chromium run %s/3 passed both viewports\n' "$attempt"
+            else
+              printf 'Chromium run %s/3 failed (exit %s)\n' "$attempt" "$?" >&2
+              failed=1
+            fi
+            find qa-output -maxdepth 1 -name '*.png' -exec mv -t "$evidence" -- {} +
+          done
+          test "$failed" -eq 0
       - uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7
         if: always() && hashFiles('qa-output/**') != ''
         with:
