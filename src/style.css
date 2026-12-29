@@ -22,7 +22,10 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
 .vignette { pointer-events: none; background: linear-gradient(0deg,#070911ec 0%,#090a1384 17%,#0a0c170a 37%,transparent 54%); }
 body.performing .vignette { opacity: .54; }
 body.performing:not(.ui-visible) .vignette { opacity: 0; }
-.opening { position: absolute; bottom: max(42px, 5.3vh); left: clamp(26px, 6vw, 110px); right: 24px; }
+.opening {
+  --opening-left: clamp(26px, 6vw, 110px); --opening-right: 24px;
+  position: absolute; bottom: max(42px, 5.3vh); left: var(--opening-left); right: var(--opening-right);
+}
 h1 { margin: 0; font-size: clamp(51px, 7.3vw, 108px); font-weight: normal; letter-spacing: -.066em; line-height: .96; text-shadow: 0 4px 22px #08080b; }
 .opening p { color: #ead4bb; font-style: italic; font-size: clamp(19px, 2vw, 30px); letter-spacing: .005em; margin: 10px 0 22px; }
 .primary { display: flex; flex-wrap: wrap; gap: 7px; }
@@ -52,7 +55,18 @@ input[type=range] { width: 100%; accent-color: var(--gold); margin: 0; }
 .preferences input[type=range] { min-width: 55px; }
 input[type=checkbox] { accent-color: var(--gold); }
 .message { position: absolute; bottom: 185px; left: 50%; transform: translateX(-50%); width: max-content; max-width: calc(100% - 28px); padding: 10px 14px; border: 1px solid #ad947073; background: #0c0e18e9; margin: 0; font: 14px/1.4 var(--control); }
-body:not(.performing) .message { bottom: 10px; }
+body:not(.performing) main:has(> .message:not([hidden])) {
+  display: flex; flex-direction: column; gap: 12px; overflow-y: auto;
+  padding-block: max(36px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-bottom));
+}
+body:not(.performing) .opening:has(+ .message:not([hidden])) {
+  position: relative; inset: auto; flex: none;
+  margin: auto var(--opening-right) 0 var(--opening-left);
+}
+body:not(.performing) .message {
+  position: relative; inset: auto; transform: none;
+  flex: none; align-self: center; overflow-wrap: anywhere;
+}
 .drop { position: absolute; inset: 10px; display: grid; place-items: center; background: #080b19bf; border: 2px dashed #d1b582; font-size: clamp(23px, 5vw, 52px); z-index: 3; pointer-events: none; }
 .wake { position: absolute; bottom: 16px; right: 16px; min-height: 36px; opacity: .72; }
 .wake:hover, .wake:focus-visible { opacity: 1; }
@@ -67,7 +81,7 @@ body:not(.performing) .message { bottom: 10px; }
 #save-status:empty { display: none; }
 @media (max-aspect-ratio: 83/100) {
   .venue img { object-position: center 44%; }
-  .opening { bottom: max(25px, 4.1vh); left: 16px; right: 16px; text-align: center; }
+  .opening { --opening-left: 16px; --opening-right: 16px; bottom: max(25px, 4.1vh); text-align: center; }
   h1 { font-size: clamp(43px, 11vw, 76px); }
   .opening p { margin: 7px 0 13px; }
   .primary { justify-content: center; }
