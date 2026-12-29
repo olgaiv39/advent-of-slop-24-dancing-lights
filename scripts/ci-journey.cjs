@@ -42,19 +42,117 @@ module.exports = async ({page,assert})=>{
   assert.ok(await page.locator('#opening').isVisible());
 
   await page.evaluate(()=>{
-    // A disconnected MediaStreamDestination supplies a track without using a device.
+    // A disconnected MediaStreamDestination supplies tracks without a device.
     const context=new AudioContext();
-    const stream=context.createMediaStreamDestination().stream;
-    window.testMicrophone={context,track:stream.getAudioTracks()[0]};
-    navigator.mediaDevices.getUserMedia=async()=>stream;
+    const createSource=AudioContext.prototype.createMediaStreamSource;
+    const createAnalyser=AudioContext.prototype.createAnalyser;
+    const fixture={mode:'success',tracks:[],pending:[],nodes:[],links:[]};
+    window.testMicrophone=fixture;
+    function observe(node,kind) {
+      const record={kind,disconnected:0};
+      fixture.nodes.push(record);
+      const disconnect=node.disconnect;
+      node.disconnect=function(...args) {
+        record.disconnected++;
+        return disconnect.apply(this,args);
+      };
+      return node;
+    }
+    AudioContext.prototype.createMediaStreamSource=function(stream) {
+      if(fixture.mode==='source')throw Error('Fixture source creation failed');
+      const node=observe(createSource.call(this,stream),'source');
+      const connect=node.connect;
+      node.connect=function(...args) {
+        fixture.links.push(args[0] instanceof AnalyserNode ? 'analyser' : 'other');
+        const result=connect.apply(this,args);
+        if(fixture.mode==='connect')throw Error('Fixture failed after connecting the audio nodes');
+        return result;
+      };
+      return node;
+    };
+    AudioContext.prototype.createAnalyser=function() {
+      if(fixture.mode==='analyser')throw Error('Fixture analyser creation failed');
+      const analyser=observe(createAnalyser.call(this),'analyser');
+      if(fixture.mode==='meter')Object.defineProperty(analyser,'frequencyBinCount',{
+        get(){throw Error('Fixture meter initialization failed');},
+      });
+      return analyser;
+    };
+    navigator.mediaDevices.getUserMedia=async()=>{
+      const stream=context.createMediaStreamDestination().stream;
+      fixture.tracks.push(stream.getAudioTracks()[0]);
+      if(fixture.mode==='pending')return new Promise(resolve=>fixture.pending.push(()=>resolve(stream)));
+      return stream;
+    };
+    fixture.restore=async()=>{
+      AudioContext.prototype.createMediaStreamSource=createSource;
+      AudioContext.prototype.createAnalyser=createAnalyser;
+      await context.close();
+    };
   });
+
+  for(const [stage,kinds] of [
+    ['source',[]], ['analyser',['source']], ['connect',['source','analyser']], ['meter',['source','analyser']],
+  ]){
+    await page.evaluate(mode=>{
+      window.testMicrophone.mode=mode;
+      window.testMicrophone.nodes.length=0;
+    },stage);
+    await page.locator('#open-mic').click();
+    await page.getByText('The microphone could not start.',{exact:false}).waitFor();
+    assert.ok(await page.locator('#opening').isVisible());
+    assert.ok(await page.locator('#open-mic').isEnabled());
+    assert.ok(await page.locator('#stop-mic').isHidden());
+    assert.doesNotMatch(await page.locator('#track-name').textContent(),/Microphone live/);
+    const {state,nodes}=await page.evaluate(()=>({
+      state:window.testMicrophone.tracks.at(-1).readyState,
+      nodes:window.testMicrophone.nodes,
+    }));
+    assert.equal(state,'ended',stage);
+    assert.deepEqual(nodes,kinds.map(kind=>({kind,disconnected:1})),stage);
+  }
+
+  await page.evaluate(()=>{window.testMicrophone.mode='success';});
   await page.locator('#open-mic').click();
   await page.locator('#stop-mic').waitFor();
-  assert.equal(await page.evaluate(()=>window.testMicrophone.track.readyState),'live');
+  assert.match(await page.locator('#track-name').textContent(),/Microphone live/);
+  assert.equal(await page.evaluate(()=>window.testMicrophone.tracks.at(-1).readyState),'live');
   await page.locator('#source').click();
   await page.locator('#opening').waitFor();
-  assert.equal(await page.evaluate(()=>window.testMicrophone.track.readyState),'ended');
-  await page.evaluate(()=>window.testMicrophone.context.close());
+  assert.equal(await page.evaluate(()=>window.testMicrophone.tracks.at(-1).readyState),'ended');
+
+  const pendingMic=async()=>{
+    await page.evaluate(()=>{window.testMicrophone.mode='pending';});
+    await page.locator('#open-mic').click();
+    await page.waitForFunction(()=>window.testMicrophone.pending.length===1);
+  };
+  const finishObsolete=async()=>{
+    await page.evaluate(()=>window.testMicrophone.pending.shift()());
+    await page.waitForFunction(()=>window.testMicrophone.tracks[0].readyState==='ended');
+  };
+  await page.evaluate(()=>{window.testMicrophone.tracks.length=0;window.testMicrophone.nodes.length=0;});
+  await pendingMic();
+  await page.locator('#open-demo').click();
+  await finishObsolete();
+  assert.match(await page.locator('#track-name').textContent(),/silent/i);
+  assert.equal(await page.evaluate(()=>window.testMicrophone.nodes.length),0);
+  await page.locator('#source').click();
+
+  await page.evaluate(()=>{window.testMicrophone.tracks.length=0;});
+  await pendingMic();
+  await page.locator('#open-demo').click();
+  await page.locator('#source').click();
+  await page.evaluate(()=>{window.testMicrophone.mode='success';});
+  await page.locator('#open-mic').click();
+  await page.locator('#stop-mic').waitFor();
+  await finishObsolete();
+  assert.match(await page.locator('#track-name').textContent(),/Microphone live/);
+  assert.equal(await page.evaluate(()=>window.testMicrophone.tracks.at(-1).readyState),'live');
+  assert.equal(await page.evaluate(()=>window.testMicrophone.nodes.length),2);
+  assert.deepEqual(await page.evaluate(()=>[...new Set(window.testMicrophone.links)]),['analyser']);
+  await page.locator('#source').click();
+  await page.locator('#opening').waitFor();
+  await page.evaluate(()=>window.testMicrophone.restore());
 
   const firstSource = await chooseTrack(page,'#open-file','First track',2);
   const replacementSource = await chooseTrack(page,'#replace','Replacement track',3);
