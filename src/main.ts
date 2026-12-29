@@ -20,7 +20,12 @@ let running = false, ended = false, requesting = false;
 let context: AudioContext | undefined;
 let output: GainNode | undefined, media: MediaElementAudioSourceNode | undefined;
 let fileAnalyser: AnalyserNode | undefined, fileMeter: Meter | undefined;
-let microphone: MediaStream | undefined, micNode: MediaStreamAudioSourceNode | undefined, micMeter: Meter | undefined;
+let microphone: {
+  stream: MediaStream;
+  node: MediaStreamAudioSourceNode;
+  analyser: AnalyserNode;
+  meter: Meter;
+} | undefined;
 let activeURL = '';
 let generation = 0;
 let name = '';
@@ -76,12 +81,16 @@ async function ensureAudio() {
   return context;
 }
 
+function releaseMic(stream: MediaStream, node?: MediaStreamAudioSourceNode, analyser?: AnalyserNode) {
+  stream.getTracks().forEach(track => track.stop());
+  node?.disconnect();
+  analyser?.disconnect();
+}
+
 function stopMic() {
-  microphone?.getTracks().forEach(track => track.stop());
+  const active = microphone;
   microphone = undefined;
-  micNode?.disconnect();
-  micNode = undefined;
-  micMeter = undefined;
+  if (active) releaseMic(active.stream, active.node, active.analyser);
 }
 
 function releaseFile() {
@@ -91,8 +100,7 @@ function releaseFile() {
   if (activeURL) URL.revokeObjectURL(activeURL);
   activeURL = '';
 }
-function switchTo(next: Mode) {
-  generation++;
+function switchTo(next: Mode, ticket = ++generation) {
   requesting = false;
   button('open-mic').disabled = false;
   stopMic();
@@ -105,7 +113,7 @@ function switchTo(next: Mode) {
   else scene.reset();
   tell('');
   refresh();
-  return generation;
+  return ticket;
 }
 
 function timeLabel(seconds: number) {
@@ -213,29 +221,38 @@ async function openMic() {
   button('open-mic').disabled = true;
   tell('Waiting for microphone permission. Audio stays on this device.', 0);
   let stream: MediaStream | undefined;
+  let node: MediaStreamAudioSourceNode | undefined;
+  let analyser: AnalyserNode | undefined;
   try {
     const ac = await ensureAudio();
-    stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: false }, video: false });
-    if (ticket !== generation) { stream.getTracks().forEach(track => track.stop()); return; }
-    switchTo('mic');
-    microphone = stream;
-    micNode = ac.createMediaStreamSource(stream);
-    const analyser = buildAnalyser(ac);
-    micNode.connect(analyser);
-    micMeter = new Meter(analyser, ac.sampleRate, true);
+    if (ticket !== generation) return;
+    const acquired = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: false }, video: false });
+    stream = acquired;
+    if (ticket !== generation) return;
+    node = ac.createMediaStreamSource(stream);
+    analyser = buildAnalyser(ac);
+    node.connect(analyser);
+    const meter = new Meter(analyser, ac.sampleRate, true);
     for (const track of stream.getAudioTracks()) track.addEventListener('ended', () => {
-      if (microphone === stream) { stopMic(); running = false; ended = true; refresh(); tell('Microphone disconnected. Choose a source to continue.'); }
+      if (microphone?.stream === acquired) { stopMic(); running = false; ended = true; refresh(); tell('Microphone disconnected. Choose a source to continue.'); }
     });
+    // Activate the prepared graph within the same permission request.
+    switchTo('mic', ticket);
+    microphone = { stream, node, analyser, meter };
+    stream = undefined;
     running = true;
     refresh();
   } catch (error) {
-    stream?.getTracks().forEach(track => track.stop());
     if (ticket === generation) {
-      tell((error as DOMException).name === 'NotAllowedError'
+      const setupFailed = stream !== undefined || mode === 'mic';
+      if (mode === 'mic') switchTo('home', ticket);
+      if (setupFailed) tell('The microphone could not start. Try again, play a file, or try the silent demo.');
+      else tell((error as DOMException | null)?.name === 'NotAllowedError'
         ? 'Microphone permission was denied. You can play a file or try the silent demo.'
         : 'No microphone is available. You can play a file or try the silent demo.');
     }
   } finally {
+    if (stream) releaseMic(stream, node, analyser);
     if (ticket === generation) { requesting = false; button('open-mic').disabled = false; }
   }
 }
@@ -410,7 +427,7 @@ function tick(timestamp: number) {
       if (pausedAt >= demoSeconds) { pausedAt = demoSeconds; finish(); }
       else features = demoFeatures(pausedAt);
     } else if (mode === 'file' && !audio.paused) features = fileMeter?.sample(dt) ?? silent;
-    else if (mode === 'mic') features = micMeter?.sample(dt) ?? silent;
+    else if (mode === 'mic') features = microphone?.meter.sample(dt) ?? silent;
   }
   scene.update(features, dt);
   scene.draw();
@@ -422,7 +439,7 @@ document.addEventListener('visibilitychange', () => {
   last = 0;
   if (!document.hidden) frame = requestAnimationFrame(tick);
 });
-window.addEventListener('pagehide', () => { stopMic(); releaseFile(); });
+window.addEventListener('pagehide', () => { generation++; stopMic(); releaseFile(); });
 window.addEventListener('pageshow', event => { if (event.persisted) switchTo('home'); });
 selection.title = styles[Number(selection.value)] ?? styles[1];
 applyPreferences();
